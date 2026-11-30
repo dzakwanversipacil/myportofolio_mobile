@@ -1,10 +1,22 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:myportofolio_mobile/app_routes.dart';
+import 'package:myportofolio_mobile/models/experience.dart';
+import 'package:myportofolio_mobile/screens/experience_list_screen.dart';
+import 'package:myportofolio_mobile/services/api_client.dart';
+import 'package:myportofolio_mobile/services/auth_state.dart';
 import 'package:myportofolio_mobile/utils/form_validation.dart';
+import 'package:myportofolio_mobile/widgets/auth_guard.dart';
 import 'package:myportofolio_mobile/widgets/form_summary_row.dart';
 import 'package:myportofolio_mobile/widgets/left_drawer.dart';
+import 'package:provider/provider.dart';
 
 class ExperienceFormPage extends StatefulWidget {
-  const ExperienceFormPage({super.key});
+  const ExperienceFormPage({this.popOnSuccess = false, super.key});
+
+  /// When true, the page pops with `true` after a successful save so the
+  /// caller (the experience list) can refresh itself. Otherwise it replaces
+  /// itself with a freshly loaded [ExperienceListScreen].
+  final bool popOnSuccess;
 
   @override
   State<ExperienceFormPage> createState() => _ExperienceFormPageState();
@@ -21,6 +33,7 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
 
   DateTime? _startDate;
   DateTime? _endDate;
+  bool _isSubmitting = false;
 
   @override
   void dispose() {
@@ -58,46 +71,98 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
     });
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     FocusScope.of(context).unfocus();
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
-    showDialog<void>(
+    final loggedIn = await ensureLoggedIn(context);
+    if (!loggedIn || !mounted) return;
+
+    final authState = context.read<AuthState>();
+    final token = authState.token;
+    if (token == null) return;
+
+    final newExperience = Experience(
+      title: _titleController.text.trim(),
+      organization: _organizationController.text.trim(),
+      description: _descriptionController.text.trim(),
+      startDate: _startDate,
+      endDate: _endDate,
+      imageUrl: _imageUrlController.text.trim(),
+    );
+
+    final apiClient = context.read<ApiClient>();
+    setState(() => _isSubmitting = true);
+    final Experience created;
+    try {
+      created = await apiClient.createExperience(newExperience, token: token);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      if (e.statusCode == 401) {
+        await authState.logout();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Sesi berakhir. Silakan login ulang.')),
+        );
+        await ensureLoggedIn(context);
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal menyimpan pengalaman (${e.statusCode}).'),
+        ),
+      );
+      return;
+    }
+
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
+    await _showSuccessDialog(created);
+    if (!mounted) return;
+    if (widget.popOnSuccess) {
+      Navigator.pop(context, true);
+    } else {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          settings: const RouteSettings(name: AppRoutes.experienceList),
+          builder: (_) => const ExperienceListScreen(),
+        ),
+      );
+    }
+  }
+
+  Future<void> _showSuccessDialog(Experience created) {
+    final startDate = created.startDate;
+    final endDate = created.endDate;
+    return showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Ringkasan Pengalaman'),
+        title: const Text('Pengalaman berhasil disimpan!'),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              FormSummaryRow(
-                label: 'Judul',
-                value: _titleController.text.trim(),
-              ),
-              FormSummaryRow(
-                label: 'Organisasi',
-                value: _organizationController.text.trim(),
-              ),
-              FormSummaryRow(
-                label: 'Deskripsi',
-                value: _descriptionController.text.trim(),
-              ),
+              FormSummaryRow(label: 'Judul', value: created.title),
+              FormSummaryRow(label: 'Organisasi', value: created.organization),
+              FormSummaryRow(label: 'Deskripsi', value: created.description),
               FormSummaryRow(
                 label: 'Tanggal mulai',
-                value: _startDateController.text,
+                value: startDate == null
+                    ? '-'
+                    : formatPortfolioDate(startDate.toLocal()),
               ),
               FormSummaryRow(
                 label: 'Tanggal selesai',
-                value: _endDateController.text.isEmpty
+                value: endDate == null
                     ? 'Masih berlangsung'
-                    : _endDateController.text,
+                    : formatPortfolioDate(endDate.toLocal()),
               ),
               FormSummaryRow(
                 label: 'URL gambar',
-                value: _imageUrlController.text.trim().isEmpty
-                    ? '-'
-                    : _imageUrlController.text.trim(),
+                value: created.imageUrl.isEmpty ? '-' : created.imageUrl,
               ),
             ],
           ),
@@ -241,8 +306,13 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
                     const SizedBox(height: 24),
                     FilledButton.icon(
                       key: const ValueKey('experience-save'),
-                      onPressed: _submit,
-                      icon: const Icon(Icons.save_outlined),
+                      onPressed: _isSubmitting ? null : _submit,
+                      icon: _isSubmitting
+                          ? const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.save_outlined),
                       label: const Text('Simpan'),
                     ),
                   ],
