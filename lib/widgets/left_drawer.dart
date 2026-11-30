@@ -91,7 +91,11 @@ class LeftDrawer extends StatelessWidget {
             leading: const Icon(Icons.work_history_outlined),
             title: const Text('Add Experience'),
             selected: currentRoute == AppRoutes.experienceForm,
-            onTap: () => _openRoute(context, AppRoutes.experienceForm),
+            onTap: () async {
+              final loggedIn = await ensureLoggedIn(context);
+              if (!loggedIn || !context.mounted) return;
+              _openRoute(context, AppRoutes.experienceForm);
+            },
           ),
           ListTile(
             leading: const Icon(Icons.school_outlined),

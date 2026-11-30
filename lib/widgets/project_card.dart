@@ -55,7 +55,8 @@ class ItemCard extends StatelessWidget {
             return;
           }
 
-          if (item.routeName == AppRoutes.projectForm) {
+          if (item.routeName == AppRoutes.projectForm ||
+              item.routeName == AppRoutes.experienceForm) {
             final loggedIn = await ensureLoggedIn(context);
             if (!loggedIn || !context.mounted) return;
           }
