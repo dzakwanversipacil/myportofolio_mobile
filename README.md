@@ -1,3 +1,5 @@
+[![CI](https://github.com/dzakwanversipacil/myportofolio_mobile/actions/workflows/main.yaml/badge.svg?branch=main)](https://github.com/dzakwanversipacil/myportofolio_mobile/actions/workflows/main.yaml)
+
 # MyPortfolio Mobile
 
 A personal portfolio mobile application
@@ -11,6 +13,10 @@ developed using Flutter.
 - Form validation and date picker inputs
 - Experience summary dialog
 - Navigation from action cards and a shared drawer
+- Token login/logout against the Django REST Framework backend
+- Project and experience lists/details fetched from the API
+- Authenticated project and experience creation (`Authorization: Token <key>`)
+- GitHub Actions CI (format, analyze, tests) and a release APK artifact
 
 ## Tech Stack
 
@@ -23,24 +29,74 @@ developed using Flutter.
 ```text
 lib/
 |-- app_routes.dart
+|-- config.dart
 |-- main.dart
+|-- models/
+|   |-- experience.dart
+|   `-- project.dart
 |-- screens/
 |   |-- education_form.dart
+|   |-- experience_detail_screen.dart
 |   |-- experience_form.dart
+|   |-- experience_list_screen.dart
+|   |-- login_screen.dart
 |   |-- menu.dart
-|   `-- project_form.dart
+|   |-- project_detail_screen.dart
+|   |-- project_form.dart
+|   `-- project_list_screen.dart
+|-- services/
+|   |-- api_client.dart
+|   `-- auth_state.dart
 `-- widgets/
+    |-- auth_guard.dart
     |-- left_drawer.dart
     `-- project_card.dart
+test/
+|-- models/experience_test.dart
+|-- services/api_client_test.dart
+`-- widget_test.dart
 ```
+
+## Backend
+
+- Django backend repository: https://github.com/dzakwanversipacil/myportofolio
+- Deployed web/API: https://dzakwan-farabi-myportofolio.pws.cs.ui.ac.id (REST API under `/api/v1/`)
 
 ## Setup and Installation
 
 1. Clone the repository.
-2. Run flutter pub get.
-3. Run flutter analyze.
-4. Run flutter test.
-5. Run flutter run.
+2. Install dependencies:
+
+   ```bash
+   flutter pub get
+   ```
+
+3. Generate the `json_serializable` code (`*.g.dart` files are gitignored, so this step is required after every fresh clone or model change):
+
+   ```bash
+   dart run build_runner build --delete-conflicting-outputs
+   ```
+
+4. Check and test:
+
+   ```bash
+   dart format --output=none --set-exit-if-changed .
+   flutter analyze
+   flutter test
+   ```
+
+5. Run the app, pointing it at the Django backend with `API_BASE_URL` (default: `http://10.0.2.2:8000`, the host machine as seen from the Android emulator):
+
+   ```bash
+   # Android emulator + local Django server
+   flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000
+
+   # Chrome/Web + local Django server
+   flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:8000
+
+   # Deployed backend
+   flutter run --dart-define=API_BASE_URL=https://dzakwan-farabi-myportofolio.pws.cs.ui.ac.id
+   ```
 
 ## Individual Assignment Reflections
 
@@ -126,3 +182,21 @@ Percakapan pengerjaan ini tersimpan dalam sesi Codex. Contoh _prompt_ yang digun
 - "Dengan tugas sederhana seperti ini, dan dengan proyek web saya yang seperti ini, bagaimana saya bisa menerapkan perubahan yang sesuai?"
 - "Jelaskan mengenai [nama materi]."
 - "Apa perbedaan [nama materi] dan [nama materi]? Jelaskan secara detail dan sesuaikan dengan pemahaman pemula Flutter."
+
+### Assignment 9
+
+1. `@JsonSerializable(fieldRename: FieldRename.snake)` membuat konversi JSON dihasilkan otomatis dari satu sumber, yaitu kelas model `Experience`, sehingga nama properti Dart yang _camelCase_ (`startDate`, `endDate`, `imageUrl`) selalu dipetakan ke nama field DRF yang _snake_case_ (`start_date`, `end_date`, `image_url`). Jika widget membangun `Map` mentah sendiri, mudah sekali terjadi salah ketik atau salah format kunci, misalnya mengirim `{'startDate': ...}`. Serializer Django akan menganggap `start_date` kosong (field-nya `null=True`), sehingga data tersimpan tanpa tanggal mulai tanpa ada error apa pun. `@JsonKey(includeToJson: false)` pada `id` (serta `love_count`, `is_loved`, dan `loved_by_names` yang dihitung server) memastikan field tersebut hanya dibaca dari respons dan tidak pernah ikut dikirim saat `POST`, sehingga klien tidak mencoba mengirim `id` buatan sendiri ke field `read_only`. Selain itu, model memberi tipe yang jelas (`DateTime?`, `int`) dan nilai _default_ (misalnya `image_url` yang `null` menjadi `''`), sehingga widget tidak perlu melakukan _casting_ dan _null check_ manual. Perilaku ini juga diuji di `test/models/experience_test.dart` dan `test/services/api_client_test.dart`.
+
+2. `Future` untuk `FutureBuilder` dibuat di `initState()` karena `build()` dapat dipanggil berkali-kali (misalnya saat `setState`, perubahan `MediaQuery`/tema, atau saat drawer dibuka). Jika `getExperiences()` dipanggil langsung di dalam `build()`, setiap _rebuild_ akan membuat request HTTP baru, `FutureBuilder` kembali ke status _loading_ (tampilan berkedip), bahkan dapat menimbulkan _loop_ request ketika hasilnya memicu _rebuild_. Dengan menyimpan `Future` di _state_, request hanya terjadi sekali, dan request baru hanya dibuat secara eksplisit melalui `_reload()` (tombol **Retry**, _pull-to-refresh_, atau setelah data baru berhasil disimpan). `ApiClient` melempar `ApiException` alih-alih mengembalikan `null` untuk respons non-2xx agar kegagalan tidak tersembunyi. Kode status tetap tersimpan (`statusCode`), sehingga pemanggil bisa membedakan kasus 401 (token tidak valid: sesi dihapus dan pengguna diminta login ulang) dari 400/500 (cukup menampilkan SnackBar). Selain itu, `FutureBuilder` otomatis masuk ke cabang `snapshot.hasError`, dan tipe kembalian tetap non-nullable sehingga tidak perlu _null check_ di setiap pemanggil.
+
+3. `SessionAuthentication` milik Django/DRF menyimpan status login di sisi server dan mengandalkan _cookie_ `sessionid` yang dikirim browser secara otomatis, sehingga request yang mengubah data juga wajib dilindungi token CSRF. Sementara itu, `TokenAuthentication` memakai token acak per pengguna yang dikirim secara eksplisit pada setiap request melalui header `Authorization: Token <key>`. Aplikasi Flutter _native_ tidak memiliki _cookie jar_ dan alur CSRF seperti browser, sehingga token lebih sederhana: token didapat sekali dari `/api/v1/auth/token/`, disimpan di `AuthState`, lalu dilampirkan pada request yang membutuhkan autentikasi (bersifat _stateless_ dari sudut pandang request). `SessionAuthentication` tetap diaktifkan karena aplikasi web Django, halaman admin, dan _browsable API_ DRF tetap memakai login berbasis sesi melalui browser. DRF akan mencoba setiap kelas autentikasi secara berurutan, sehingga kedua klien dapat berjalan berdampingan.
+
+4. Workflow `.github/workflows/main.yaml` memiliki dua _job_. Job `build` memakai _reusable workflow_ `very_good_workflows/flutter_package.yml`: menyiapkan Flutter (versi dipin ke 3.47.9 agar sama dengan SDK lokal), menjalankan `flutter pub get`, langkah `setup` berupa `dart run build_runner build --delete-conflicting-outputs`, memeriksa format (`dart format --set-exit-if-changed lib test`), menjalankan `flutter analyze lib test`, lalu `flutter test --coverage` dengan ambang `min_coverage` (file `*.g.dart` dikecualikan dari _coverage_). Job ini dapat juga menjalankan _spell check_ bila diaktifkan. Job `build_apk` hanya berjalan jika `build` lulus (`needs: build`). Job tersebut membuat ulang kode `*.g.dart` dengan `build_runner`, menjalankan `flutter build apk --release`, lalu mengunggah `app-release.apk` sebagai _artifact_ `app-release-apk` yang dapat diunduh dari halaman _run_. File `*.g.dart` tetap di-_gitignore_ walaupun CI membutuhkannya karena file tersebut merupakan hasil _generate_ yang sepenuhnya dapat direproduksi dari kelas model. Jika di-_commit_, file tersebut dapat basi (tidak sinkron dengan model), menimbulkan _merge conflict_ yang tidak perlu, dan mengotori _diff_. Karena itu, CI selalu membuatnya ulang dengan `build_runner` sebelum `analyze`, `test`, dan `build`, sama seperti langkah setup lokal.
+
+## AI Disclosure
+
+Pada Tugas 9, saya menggunakan Claude sebagai Generative AI yang digunakan untuk memahami perubahan yang harus saya terapkan secara garis besar pada proyek ini agar selaras dengan proyek versi webnya, serta memahami beberapa materi mengenai Flutter.
+
+Bagian yang dibantu mencakup model `Experience` (`json_serializable`), method `getExperiences`/`createExperience` pada `ApiClient`, layar daftar dan detail Experience, integrasi ke kartu menu dan drawer, _refactor_ formulir Experience agar mewajibkan login dan mengirim `POST` dengan token, unit test dengan `MockClient`, serta investigasi CI yang gagal.
+
+AI tidak dapat membuka log GitHub Actions tanpa login, sehingga penyebab kegagalan CI disimpulkan dari status setiap _step_ (yang gagal adalah `Analyze`) dan dari perbedaan versi Flutter di runner dengan versi lokal. Selama proses pengujian, ditemukan bahwa beberapa layar dari Tutorial 10 masih mengimpor `package:flutter/material.dart` padahal aplikasi memakai `MaterialApp` dari `material_ui`. Hal ini menyebabkan `TextField` pada layar login gagal mendapatkan `MaterialLocalizations`, sehingga import tersebut diperbaiki. _Endpoint_ `/api/v1/experience/` dan field-field model dicocokkan secara manual dengan `ExperienceSerializer` pada repositori Django. Seluruh kode dan jawaban tetap saya tinjau ulang sebelum dikumpulkan.
