@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:myportofolio_mobile/app_routes.dart';
 import 'package:myportofolio_mobile/screens/education_form.dart';
 import 'package:myportofolio_mobile/screens/experience_form.dart';
+import 'package:myportofolio_mobile/screens/experience_list_screen.dart';
 import 'package:myportofolio_mobile/screens/menu.dart';
 import 'package:myportofolio_mobile/screens/project_form.dart';
 import 'package:myportofolio_mobile/services/api_client.dart';
@@ -35,6 +36,7 @@ class MyApp extends StatelessWidget {
         routes: {
           AppRoutes.home: (_) => const MyHomePage(),
           AppRoutes.projectForm: (_) => const ProjectFormPage(),
+          AppRoutes.experienceList: (_) => const ExperienceListScreen(),
           AppRoutes.experienceForm: (_) => const ExperienceFormPage(),
           AppRoutes.educationForm: (_) => const EducationFormPage(),
         },

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:myportofolio_mobile/app_routes.dart';
 import 'package:myportofolio_mobile/screens/education_form.dart';
 import 'package:myportofolio_mobile/screens/experience_form.dart';
+import 'package:myportofolio_mobile/screens/experience_list_screen.dart';
 import 'package:myportofolio_mobile/screens/project_form.dart';
 import 'package:myportofolio_mobile/screens/project_list_screen.dart';
 import 'package:myportofolio_mobile/theme/portfolio_theme.dart';
@@ -32,6 +33,13 @@ class MyHomePage extends StatelessWidget {
       PortfolioTheme.accent,
       routeName: AppRoutes.projectForm,
       destination: ProjectFormPage(),
+    ),
+    ItemHomepage(
+      'Lihat Pengalaman',
+      Icons.work_outline,
+      PortfolioTheme.accentDark,
+      routeName: AppRoutes.experienceList,
+      destination: ExperienceListScreen(),
     ),
     ItemHomepage(
       'Tambah Pengalaman',

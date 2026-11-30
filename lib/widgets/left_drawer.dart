@@ -82,6 +82,12 @@ class LeftDrawer extends StatelessWidget {
             },
           ),
           ListTile(
+            leading: const Icon(Icons.work_outline),
+            title: const Text('Experiences'),
+            selected: currentRoute == AppRoutes.experienceList,
+            onTap: () => _openRoute(context, AppRoutes.experienceList),
+          ),
+          ListTile(
             leading: const Icon(Icons.work_history_outlined),
             title: const Text('Add Experience'),
             selected: currentRoute == AppRoutes.experienceForm,
