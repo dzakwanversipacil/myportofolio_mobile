@@ -15,9 +15,12 @@ void main() {
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({required this.apiClient, super.key});
+  const MyApp({required this.apiClient, this.initialToken, super.key});
 
   final ApiClient apiClient;
+
+  /// Optional pre-existing session token, e.g. for tests.
+  final String? initialToken;
 
   // This widget is the root of your application.
   @override
@@ -27,7 +30,9 @@ class MyApp extends StatelessWidget {
     return MultiProvider(
       providers: [
         Provider.value(value: apiClient),
-        ChangeNotifierProvider(create: (_) => AuthState(apiClient)),
+        ChangeNotifierProvider(
+          create: (_) => AuthState(apiClient, initialToken: initialToken),
+        ),
       ],
       child: MaterialApp(
         title: 'Dzakwan Farabi Al Muzhaffar - Portofolio',
